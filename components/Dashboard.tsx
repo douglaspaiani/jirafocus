@@ -196,6 +196,7 @@ function FormattedImplementation({ task }: { task: JiraTask }) {
 function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: JiraWorkActivity[]; schedule: WorkWindow[]; now: number; onOpenTask: (taskId: string) => void }) {
   const [open, setOpen] = useState(false);
   const [dateKey, setDateKey] = useState(() => localDateKey());
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const today = new Date();
@@ -214,8 +215,12 @@ function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: J
   const rows = activities.flatMap(({ task, intervals }) => {
     const dayIntervals = intervals
       .map((interval) => ({ start: Math.max(interval.start, dayStart), end: Math.min(interval.end ?? now, dayEnd) }))
-      .filter((interval) => interval.end > interval.start);
-    return dayIntervals.length ? [{ task, intervals: dayIntervals }] : [];
+      .filter((interval) => interval.end > interval.start && workSecondsBetween(interval.start, interval.end, schedule) > 0);
+    const workedSeconds = dayIntervals.reduce(
+      (total, interval) => total + workSecondsBetween(interval.start, interval.end, schedule),
+      0
+    );
+    return workedSeconds > 120 ? [{ task, intervals: dayIntervals }] : [];
   });
   const ticks = Array.from({ length: Math.max(2, Math.floor(rangeMinutes / 60) + 1) }, (_, index) => {
     const minute = Math.min(scheduleEnd, scheduleStart + index * 60);
@@ -245,6 +250,18 @@ function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: J
       }
       return { ...item, lane };
     });
+  const highlightedRow = rows.find(({ task }) => task.id === highlightedTaskId) ?? rows[0];
+  const highlightedActivity = highlightedRow
+    ? activities.find(({ task }) => task.id === highlightedRow.task.id)
+    : undefined;
+  const highlightedDaySeconds = highlightedRow?.intervals.reduce(
+    (total, interval) => total + workSecondsBetween(interval.start, interval.end, schedule),
+    0
+  ) ?? 0;
+  const highlightedTotalSeconds = highlightedActivity?.intervals.reduce(
+    (total, interval) => total + workSecondsBetween(interval.start, interval.end ?? now, schedule),
+    0
+  ) ?? 0;
 
   return (
     <div className="work-timeline">
@@ -272,11 +289,12 @@ function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: J
                   const key = localDateKey(date);
                   const outsideMonth = date.getMonth() !== calendarMonth.getMonth();
                   const future = key > todayKey;
+                  const weekend = date.getDay() === 0 || date.getDay() === 6;
                   return <button
                     type="button"
                     key={key}
-                    className={`${outsideMonth ? "outside-month " : ""}${key === todayKey ? "calendar-today " : ""}${key === dateKey ? "calendar-selected" : ""}`}
-                    disabled={future}
+                    className={`${outsideMonth ? "outside-month " : ""}${weekend ? "calendar-weekend " : ""}${key === todayKey ? "calendar-today " : ""}${key === dateKey ? "calendar-selected" : ""}`}
+                    disabled={future || weekend}
                     onClick={() => { setDateKey(key); setCalendarOpen(false); }}
                     aria-label={new Intl.DateTimeFormat("pt-BR", { dateStyle: "full" }).format(date)}
                   >{date.getDate()}</button>;
@@ -299,6 +317,8 @@ function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: J
               className={`timeline-task-card timeline-color-${task.key.split("").reduce((sum, character) => sum + character.charCodeAt(0), 0) % 5}`}
               key={`${task.id}-${interval.start}-${index}`}
               onClick={() => onOpenTask(task.id)}
+              onMouseEnter={() => setHighlightedTaskId(task.id)}
+              onFocus={() => setHighlightedTaskId(task.id)}
               title={`${task.key} · ${task.title} · ${startLabel}–${endLabel}`}
               style={{ top: `${7 + lane * 55}px`, left: `${minutePosition(interval.start)}%`, width: `${Math.max(2, minutePosition(interval.end) - minutePosition(interval.start))}%` }}
             >
@@ -309,6 +329,22 @@ function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: J
           })}
           {selectedIsToday && now >= dayStart && now <= dayEnd && <i className="timeline-now" style={{ left: `${minutePosition(now)}%` }}><span>Agora</span></i>}
         </div> : <p className="timeline-empty">Nenhuma atividade registrada neste dia.</p>}
+        {highlightedRow && <aside className="timeline-task-summary">
+          <div className="timeline-summary-title">
+            <span>RESUMO DA TASK</span>
+            <button type="button" onClick={() => onOpenTask(highlightedRow.task.id)}>
+              <b>{highlightedRow.task.key}</b>
+              <small>{highlightedRow.task.title}</small>
+            </button>
+          </div>
+          <div className="timeline-summary-metrics">
+            <div><span>Trabalhado no dia</span><strong>{formatDuration(highlightedDaySeconds).slice(0, 5)}</strong></div>
+            <div><span>Total calculado</span><strong>{formatDuration(highlightedTotalSeconds).slice(0, 5)}</strong></div>
+            <div><span>Tempo estimado</span><strong>{highlightedRow.task.originalEstimate || "Não informado"}</strong></div>
+            <div><span>Registrado no Jira</span><strong>{highlightedRow.task.timeSpent || "00:00"}</strong></div>
+            <div><span>Status atual</span><strong>{highlightedRow.task.status || "Sem status"}</strong></div>
+          </div>
+        </aside>}
       </section>}
     </div>
   );
@@ -316,10 +352,11 @@ function WorkTimeline({ activities, schedule, now, onOpenTask }: { activities: J
 
 function SummaryWidget({ title, subtitle, entries, testTaskIds, inProgressTaskIds, taskById, onOpenTask, onOpenTestedTask, accent }: { title: string; subtitle: string; entries: TimeEntry[]; testTaskIds: Set<string>; inProgressTaskIds: Set<string>; taskById: Map<string, JiraTask>; onOpenTask: (taskId: string) => void; onOpenTestedTask: (parentKey: string) => void; accent?: boolean }) {
   const [testModalOpen, setTestModalOpen] = useState(false);
-  const total = entries.reduce((sum, item) => sum + item.seconds, 0);
-  const taskCount = new Set(entries.map((entry) => entry.taskId)).size;
-  const testEntries = entries.filter((entry) => testTaskIds.has(entry.taskId));
-  const regularEntries = entries.filter((entry) => !testTaskIds.has(entry.taskId));
+  const positiveEntries = entries.filter((entry) => entry.seconds > 120);
+  const total = positiveEntries.reduce((sum, item) => sum + item.seconds, 0);
+  const testEntries = positiveEntries.filter((entry) => testTaskIds.has(entry.taskId));
+  const regularEntries = positiveEntries.filter((entry) => !testTaskIds.has(entry.taskId));
+  const taskCount = new Set(regularEntries.map((entry) => entry.taskId)).size;
   const testTaskCount = new Set(testEntries.map((entry) => entry.taskId)).size;
   const testTime = testEntries.reduce((sum, entry) => sum + entry.seconds, 0);
   return (
@@ -1389,7 +1426,7 @@ export default function Dashboard() {
           </div>
         ) : <section className="no-focus"><Coffee size={22} /><div><b>Nenhuma tarefa em andamento</b><p>Escolha uma tarefa abaixo para iniciar seu foco.</p></div></section>}
 
-        {inProgressTasks.length > 0 && <WorkTimeline activities={workActivity} schedule={workSchedule} now={now} onOpenTask={openTaskDetails} />}
+        <WorkTimeline activities={workActivity} schedule={workSchedule} now={now} onOpenTask={openTaskDetails} />
 
         <section className="content-grid">
           <div className="todo-panel">
