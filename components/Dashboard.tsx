@@ -1341,7 +1341,7 @@ export default function Dashboard() {
                   <div className="focus-copy">
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{progressTask.key} <CopyTaskKeyButton taskKey={progressTask.key} inverted /> · {progressTask.type}</span>
                     <h2>{progressTask.title}</h2>
-                    <small className="started-at" style={{ display: "block", marginTop: 12, color: "#a9c5ba" }}>Em andamento desde {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(progressTask.startedAt))}</small>
+                    <small className="started-at" style={{ display: "block", marginTop: 12, color: "#a9c5ba" }}>Em andamento desde {formatCommentDate(new Date(progressTask.startedAt).toISOString())}</small>
                     {!progressTask.originalEstimate && <button type="button" className="missing-estimate-button" onClick={() => { setEstimateTask(progressTask); setEstimateDraft(""); }}><Clock3 size={13} /> Informar tempo estimado</button>}
                     <div style={{ marginTop: 12 }}><RejectionMetrics task={progressTask} inverted /></div>
                   </div>
