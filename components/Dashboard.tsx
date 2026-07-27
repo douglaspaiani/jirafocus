@@ -1484,6 +1484,7 @@ export default function Dashboard() {
                         <span>{task.type}</span>
                         <small title="Responsável pela task" style={{ padding: "3px 7px", borderRadius: 99, background: "var(--surface-soft)", color: "var(--muted)", fontSize: 9, fontWeight: 800, textTransform: "none", letterSpacing: 0 }}>{task.assignee || "Sem responsável"}</small>
                         {task.testEnvironmentAssignee && <small title="Responsável pela subtask Ambiente de teste" style={{ padding: "3px 7px", borderRadius: 99, background: "color-mix(in srgb, var(--lime) 18%, var(--surface))", color: "var(--green)", fontSize: 9, fontWeight: 800, textTransform: "none", letterSpacing: 0 }}>Em testes por {task.testEnvironmentAssignee}</small>}
+                        <small className="registered-time-tag" title="Tempo registrado no Jira"><Clock3 size={10} /> Registrado {task.timeSpent || "0m"}</small>
                         <span className={`priority ${task.priority.toLowerCase()}`}>{task.priority}</span>
                       </div>
                       <button type="button" onClick={() => openTaskModal({ kind: "details", task })} style={{ display: "block", width: "100%", padding: 0, border: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: "pointer" }}>

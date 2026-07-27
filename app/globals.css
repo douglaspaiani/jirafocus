@@ -62,6 +62,7 @@ button,a { color:inherit; }
 .task-main { min-width:0; }
 .task-meta { display:flex; align-items:center; gap:8px; color:#85918c; font-size:9px; letter-spacing:.6px; text-transform:uppercase; }
 .task-meta b { color:var(--green); font-size:10px; }
+.registered-time-tag { display:inline-flex; align-items:center; gap:4px; padding:3px 7px; border:1px solid color-mix(in srgb,var(--green) 16%,var(--line)); border-radius:99px; background:color-mix(in srgb,var(--green) 7%,var(--surface-soft)); color:var(--green); font-size:8px; font-weight:800; letter-spacing:0; text-transform:none; white-space:nowrap; }
 .priority { margin-left:auto; padding:3px 7px; border-radius:20px; background:var(--surface-soft); }
 .priority.alta,.priority.highest,.priority.high { background:#ffebe7; color:#bd4d3d; }
 .priority.média,.priority.medium { background:#fff5dc; color:#956c13; }
