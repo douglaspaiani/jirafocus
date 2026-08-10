@@ -40,7 +40,7 @@ export default function ErrorToastViewport({ items }: { items: ErrorToastItem[] 
   );
 }
 
-export function SuccessToastViewport({ toast, onDismiss }: { toast: { id: number; message: string } | null; onDismiss: () => void }) {
+export function SuccessToastViewport({ toast, onDismiss }: { toast: { id: number; message: string; title?: string } | null; onDismiss: () => void }) {
   const dismissRef = useRef(onDismiss);
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function SuccessToastViewport({ toast, onDismiss }: { toast: { id: number
     <div className="success-toast-viewport">
       <div className="success-toast" role="status" aria-live="polite">
         <span className="success-toast-icon"><CheckCircle2 size={17} /></span>
-        <div><b>Salvo com sucesso</b><p>{toast.message}</p></div>
+        <div><b>{toast.title ?? "Salvo com sucesso"}</b><p>{toast.message}</p></div>
         <button type="button" onClick={onDismiss} aria-label="Fechar mensagem de sucesso"><X size={15} /></button>
       </div>
     </div>

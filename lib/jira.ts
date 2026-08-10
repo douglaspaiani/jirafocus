@@ -901,6 +901,40 @@ export async function getTaskByKey(issueKey: string): Promise<JiraTask> {
   };
 }
 
+export async function getTaskBranches(issueKey: string): Promise<Array<{ name: string; url?: string; updatedAt?: string }>> {
+  const key = issueKey.trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9_-]+-\d+$/.test(key)) throw new Error("Chave da task inválida.");
+  if (!configured()) return [];
+
+  const base = process.env.JIRA_BASE_URL!.replace(/\/$/, "");
+  const issueResponse = await fetch(
+    `${base}/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary`,
+    { headers: authHeaders(), cache: "no-store" }
+  );
+  if (!issueResponse.ok) throw await jiraError(issueResponse);
+  const issue = await issueResponse.json();
+  const applicationType = process.env.JIRA_DEV_APPLICATION_TYPE || "bitbucket";
+  const branchResponse = await fetch(
+    `${base}/rest/dev-status/1.0/issue/detail?issueId=${encodeURIComponent(issue.id)}&applicationType=${encodeURIComponent(applicationType)}&dataType=branch`,
+    { headers: authHeaders(), cache: "no-store" }
+  );
+  if (!branchResponse.ok) throw new Error(`Não foi possível consultar as branches vinculadas a ${key}.`);
+
+  const data = await branchResponse.json();
+  const branches = (data.detail ?? [])
+    .flatMap((item: any) => item.branches ?? [])
+    .filter((branch: any) => typeof branch.name === "string" && branch.name.trim())
+    .map((branch: any) => ({
+      name: branch.name.trim(),
+      url: typeof branch.url === "string" ? branch.url : undefined,
+      updatedAt: typeof branch.lastUpdate === "string" ? branch.lastUpdate : undefined
+    }))
+    .sort((a: any, b: any) => new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime());
+  return [...new Map<string, { name: string; url?: string; updatedAt?: string }>(
+    branches.map((branch: { name: string; url?: string; updatedAt?: string }) => [branch.name, branch] as const)
+  ).values()];
+}
+
 export async function updateImplementation(issueKey: string, text: string, implementationAdf: unknown, bugClassificationId: string | null, causedByTaskKey: string | null) {
   const validAdf = implementationAdf && typeof implementationAdf === "object"
     && (implementationAdf as any).type === "doc"

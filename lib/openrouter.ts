@@ -51,3 +51,37 @@ export async function generateTaskPrompt(title: string, description: string) {
   if (!prompt) throw new Error("O OpenRouter não retornou um prompt.");
   return `# ${title}\n\n## Objetivo\n${prompt}\n\n## Restrição de testes\nNão execute testes unitários, testes de integração nem qualquer outro teste de código.`;
 }
+
+export async function generateTaskBranchName(title: string) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error("OPENROUTER_API_KEY não configurada no arquivo .env.");
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+      "X-OpenRouter-Title": "Jira Focus"
+    },
+    body: JSON.stringify({
+      model: process.env.OPENROUTER_MODEL || "openrouter/auto",
+      temperature: 0,
+      max_tokens: 300,
+      messages: [
+        {
+          role: "system",
+          content: "Converta o título completo recebido em um nome de branch Git. Comece obrigatoriamente com hotfix/. Depois do prefixo, use somente letras ASCII minúsculas, números e hífens. Preserve todas as palavras e informações do título, apenas removendo pontuação, acentos e espaços duplicados; não resuma nem omita conteúdo. Retorne somente o nome da branch, sem explicações, aspas ou markdown."
+        },
+        { role: "user", content: title }
+      ]
+    }),
+    cache: "no-store"
+  });
+  const data = (await response.json()) as OpenRouterResponse;
+  if (!response.ok) throw new Error(data.error?.message || `OpenRouter respondeu com status ${response.status}.`);
+  const branch = data.choices?.[0]?.message?.content?.trim().replace(/^`+|`+$/g, "");
+  if (!branch?.startsWith("hotfix/") || !/^hotfix\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(branch) || branch.length > 240) {
+    throw new Error("A IA não retornou um nome de branch Git válido usando o título completo.");
+  }
+  return branch;
+}
