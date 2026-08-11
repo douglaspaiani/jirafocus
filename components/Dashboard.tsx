@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import CustomSelect from "@/components/CustomSelect";
 import ErrorToastViewport, { SuccessToastViewport } from "@/components/ErrorToast";
-import { AlertTriangle, BarChart3, Bold, CalendarDays, Check, ChevronLeft, ChevronRight, CircleDot, Clipboard, Clock3, Code2, Coffee, Copy, Droplets, ExternalLink, FileText, FlaskConical, GitBranch, GitPullRequest, Italic, LayoutDashboard, Link2, List, ListOrdered, Lock, MessageSquare, Minus, Moon, NotebookPen, Paperclip, Pilcrow, Play, Plus, RefreshCw, Reply, Save, Search, Send, Sparkles, Square, Sun, ThumbsUp, TimerReset, Volume2, VolumeX, X } from "lucide-react";
+import { AlarmClock, AlertTriangle, BarChart3, Bold, CalendarDays, Check, ChevronLeft, ChevronRight, CircleDot, Clipboard, Clock3, Code2, Coffee, Copy, Droplets, ExternalLink, FileText, FlaskConical, GitBranch, GitPullRequest, Italic, LayoutDashboard, Link2, List, ListOrdered, Lock, MessageSquare, Minus, Moon, NotebookPen, Paperclip, Pilcrow, Play, Plus, RefreshCw, Reply, Save, Search, Send, Sparkles, Square, Sun, ThumbsUp, TimerReset, Volume2, VolumeX, X } from "lucide-react";
 import type { ActiveTimer, InProgressTask, JiraAdfDocument, JiraAttachment, JiraComment, JiraTask, JiraWorkActivity, TaskStatusOverview, TimeEntry } from "@/lib/types";
 import { DEFAULT_WORK_SCHEDULE, formatDuration, formatWorkSchedule, isWorkTime, localDateKey, previousWorkday, type WorkWindow, workSecondsBetween } from "@/lib/workTime";
 
@@ -13,6 +13,7 @@ const STORAGE_ACTIVE = "jira-focus:active";
 const STORAGE_SOUND_ALERTS = "jira-focus:sound-alerts";
 const STORAGE_WATER = "jira-focus:water-ml";
 const STORAGE_NOTES = "jira-focus:notes";
+const STORAGE_ALARM = "jira-focus:alarm";
 type TaskModal = { kind: "details" | "description" | "implementation" | "comments" | "attachments"; task: JiraTask };
 
 function formatFileSize(bytes: number) {
@@ -530,12 +531,17 @@ export default function Dashboard() {
   const [newTaskAlert, setNewTaskAlert] = useState<JiraTask[]>([]);
   const [soundAlertsEnabled, setSoundAlertsEnabled] = useState(true);
   const [waterMl, setWaterMl] = useState(0);
+  const [alarmTarget, setAlarmTarget] = useState<number | null>(null);
+  const [alarmTime, setAlarmTime] = useState("");
+  const [alarmOpen, setAlarmOpen] = useState(false);
+  const [alarmRinging, setAlarmRinging] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const todoKeysRef = useRef<Set<string> | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const implementationEditorRef = useRef<HTMLDivElement | null>(null);
   const alertIntervalRef = useRef<number | null>(null);
+  const alarmIntervalRef = useRef<number | null>(null);
 
   function notifySuccess(message: string, title?: string) {
     setSuccessToast({ id: Date.now(), message, title });
@@ -593,6 +599,66 @@ export default function Dashboard() {
     }
     setNewTaskAlert([]);
   }, []);
+
+  const playAlarmSound = useCallback(() => {
+    try {
+      const context = audioContextRef.current ?? new window.AudioContext();
+      audioContextRef.current = context;
+      if (context.state === "suspended") void context.resume();
+      const start = context.currentTime;
+      [0, .16, .32].forEach((offset, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "square";
+        oscillator.frequency.value = index === 1 ? 440 : 330;
+        gain.gain.setValueAtTime(.0001, start + offset);
+        gain.gain.exponentialRampToValueAtTime(.11, start + offset + .02);
+        gain.gain.exponentialRampToValueAtTime(.0001, start + offset + .13);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(start + offset);
+        oscillator.stop(start + offset + .14);
+      });
+    } catch { /* o navegador pode exigir uma interação antes de liberar áudio */ }
+  }, []);
+
+  const triggerAlarm = useCallback(() => {
+    setAlarmRinging(true);
+    setAlarmOpen(false);
+    setAlarmTarget(null);
+    localStorage.removeItem(STORAGE_ALARM);
+    playAlarmSound();
+    if (alarmIntervalRef.current === null) alarmIntervalRef.current = window.setInterval(playAlarmSound, 1_600);
+  }, [playAlarmSound]);
+
+  const confirmAlarm = useCallback(() => {
+    if (alarmIntervalRef.current !== null) window.clearInterval(alarmIntervalRef.current);
+    alarmIntervalRef.current = null;
+    setAlarmRinging(false);
+  }, []);
+
+  function scheduleAlarm(target: number) {
+    setAlarmTarget(target);
+    setAlarmRinging(false);
+    setAlarmOpen(false);
+    localStorage.setItem(STORAGE_ALARM, String(target));
+    notifySuccess(`Despertador programado para ${new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(target)}.`, "Despertador ativado");
+  }
+
+  function scheduleAlarmAtTime() {
+    if (!alarmTime) return;
+    const [hours, minutes] = alarmTime.split(":").map(Number);
+    const target = new Date();
+    target.setHours(hours, minutes, 0, 0);
+    if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1);
+    scheduleAlarm(target.getTime());
+  }
+
+  function cancelAlarm() {
+    setAlarmTarget(null);
+    localStorage.removeItem(STORAGE_ALARM);
+    notifySuccess("O despertador foi cancelado.");
+  }
 
   const toggleSoundAlerts = useCallback(() => {
     const next = !soundAlertsEnabled;
@@ -758,6 +824,8 @@ export default function Dashboard() {
       setActive(JSON.parse(localStorage.getItem(STORAGE_ACTIVE) || "null"));
       setSoundAlertsEnabled(localStorage.getItem(STORAGE_SOUND_ALERTS) !== "false");
       setNotes(localStorage.getItem(STORAGE_NOTES) || "");
+      const storedAlarm = Number(localStorage.getItem(STORAGE_ALARM));
+      if (Number.isFinite(storedAlarm) && storedAlarm > 0) setAlarmTarget(storedAlarm);
       const storedWaterValue = localStorage.getItem(STORAGE_WATER);
       if (storedWaterValue) {
         const storedWater = JSON.parse(storedWaterValue);
@@ -823,9 +891,14 @@ export default function Dashboard() {
 
   useEffect(() => () => {
     if (alertIntervalRef.current !== null) window.clearInterval(alertIntervalRef.current);
+    if (alarmIntervalRef.current !== null) window.clearInterval(alarmIntervalRef.current);
     if (audioContextRef.current) void audioContextRef.current.close();
     audioContextRef.current = null;
   }, []);
+
+  useEffect(() => {
+    if (alarmTarget !== null && now >= alarmTarget) triggerAlarm();
+  }, [alarmTarget, now, triggerAlarm]);
 
   useEffect(() => {
     const initialTick = window.setTimeout(() => setNow(Date.now()), 0);
@@ -2117,6 +2190,39 @@ export default function Dashboard() {
           <div className="modal-actions"><span>{generatedPrompt.length} caracteres</span><button onClick={copyPrompt}>{copied ? <Check size={17} /> : <Copy size={17} />}{copied ? "Copiado!" : "Copiar prompt"}</button></div>
         </section>
       </div>}
+
+      {alarmRinging && <div className="modal-backdrop" style={{ zIndex: 100 }}>
+        <section className="modal alarm-modal" role="alertdialog" aria-modal="true" aria-labelledby="alarm-title">
+          <div className="modal-head">
+            <div className="modal-icon alarm-modal-icon"><AlarmClock size={22} /></div>
+            <div><p className="eyebrow">TEMPO ESGOTADO</p><h2 id="alarm-title">Despertador tocando</h2></div>
+          </div>
+          <p className="modal-intro">O alarme continuará tocando até você confirmar o desligamento.</p>
+          <div className="modal-actions alarm-modal-actions">
+            <button type="button" onClick={confirmAlarm}><Check size={17} />Desligar alarme</button>
+          </div>
+        </section>
+      </div>}
+
+      <aside className="alarm-control" aria-label="Despertador">
+        {alarmOpen && <div className="alarm-panel">
+          <div className="alarm-panel-head"><div><small>DESPERTADOR</small><strong>Programar alarme</strong></div><button type="button" onClick={() => setAlarmOpen(false)} aria-label="Fechar"><X size={16} /></button></div>
+          <div className="alarm-quick-actions">
+            <button type="button" onClick={() => scheduleAlarm(Date.now() + 30 * 60_000)}>30 min</button>
+            <button type="button" onClick={() => scheduleAlarm(Date.now() + 60 * 60_000)}>1 h</button>
+            <button type="button" onClick={() => scheduleAlarm(Date.now() + 90 * 60_000)}>1 h 30</button>
+          </div>
+          <div className="alarm-time-row">
+            <input type="time" value={alarmTime} onChange={(event) => setAlarmTime(event.target.value)} aria-label="Horário fixo do despertador" />
+            <button type="button" onClick={scheduleAlarmAtTime} disabled={!alarmTime}>Definir</button>
+          </div>
+          {alarmTarget && <button type="button" className="alarm-cancel" onClick={cancelAlarm}>Cancelar despertador atual</button>}
+        </div>}
+        <button type="button" className={`alarm-trigger ${alarmTarget ? "active" : ""}`} onClick={() => setAlarmOpen((current) => !current)} aria-expanded={alarmOpen}>
+          <span><AlarmClock size={19} /></span>
+          <div><small>DESPERTADOR</small><strong>{alarmTarget ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(alarmTarget) : "Programar"}</strong></div>
+        </button>
+      </aside>
 
       <aside className="water-control" aria-label="Controle de consumo de água">
         <div className="water-actions">

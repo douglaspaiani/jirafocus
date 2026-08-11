@@ -303,6 +303,31 @@ button,a { color:inherit; }
   gap: 8px;
 }
 
+.alarm-control { position:fixed; right:24px; bottom:92px; z-index:41; }
+.alarm-trigger { display:flex; align-items:center; gap:10px; min-width:140px; padding:10px 13px 10px 10px; border:1px solid color-mix(in srgb,#d08a24 30%,var(--line)); border-radius:15px; background:var(--surface); color:var(--ink); box-shadow:0 12px 32px rgba(117,75,16,.16); cursor:pointer; text-align:left; }
+.alarm-trigger>span { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; background:color-mix(in srgb,#e6a23c 14%,var(--surface-soft)); color:#b26b05; }
+.alarm-trigger small,.alarm-trigger strong { display:block; }
+.alarm-trigger small { margin-bottom:2px; color:var(--muted); font-size:8px; font-weight:800; letter-spacing:1px; }
+.alarm-trigger strong { font:700 14px var(--font-display); white-space:nowrap; }
+.alarm-trigger.active>span { background:#fff0d5; animation:alarm-pulse 1.8s ease-in-out infinite; }
+.alarm-panel { position:absolute; right:0; bottom:calc(100% + 10px); width:270px; padding:15px; border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:0 20px 55px rgba(14,27,23,.22); }
+.alarm-panel-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.alarm-panel-head small,.alarm-panel-head strong { display:block; }
+.alarm-panel-head small { color:var(--muted); font-size:8px; font-weight:800; letter-spacing:1px; }
+.alarm-panel-head strong { margin-top:2px; font:700 14px var(--font-display); }
+.alarm-panel-head button { border:0; background:none; color:var(--muted); cursor:pointer; }
+.alarm-quick-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.alarm-quick-actions button,.alarm-time-row button { min-height:34px; border:1px solid var(--line); border-radius:9px; background:var(--surface-soft); color:var(--green); font-size:10px; font-weight:800; cursor:pointer; }
+.alarm-time-row { display:grid; grid-template-columns:1fr 72px; gap:7px; margin-top:8px; }
+.alarm-time-row input { min-width:0; height:36px; padding:0 9px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font:700 12px var(--font-display); }
+.alarm-time-row button { background:var(--green); color:#fff; }
+.alarm-time-row button:disabled { opacity:.45; cursor:not-allowed; }
+.alarm-cancel { width:100%; margin-top:10px; padding:7px; border:0; background:none; color:#b64c3b; font-size:9px; font-weight:800; cursor:pointer; }
+.alarm-modal { width:min(460px,100%); }
+.alarm-modal-icon { background:#fff0d5; color:#b26b05; animation:alarm-pulse .8s ease-in-out infinite; }
+.alarm-modal-actions { justify-content:flex-end; margin-top:20px; padding-top:15px; border-top:1px solid var(--line); }
+@keyframes alarm-pulse { 50% { transform:scale(1.08); } }
+
 .water-total {
   display: flex;
   align-items: center;
@@ -368,6 +393,7 @@ button,a { color:inherit; }
 
 @media(max-width:620px) {
   .water-control { right: 16px; bottom: 16px; }
+  .alarm-control { right:16px; bottom:84px; }
   .water-actions { opacity: 1; visibility: visible; transform: none; }
 }
 
