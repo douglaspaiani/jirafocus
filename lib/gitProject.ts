@@ -7,10 +7,13 @@ const execFileAsync = promisify(execFile);
 
 async function git(projectPath: string, args: string[]) {
   const wslPath = projectPath.match(/^\\\\wsl(?:\.localhost|\$)\\([^\\]+)\\(.+)$/i);
-  const executable = wslPath ? "wsl.exe" : "git";
+  const linuxPathInWindows = process.platform === "win32" && /^\/(?!\/)/.test(projectPath);
+  const executable = wslPath || linuxPathInWindows ? "wsl.exe" : "git";
   const commandArgs = wslPath
     ? ["-d", wslPath[1], "--", "git", "-C", `/${wslPath[2].replace(/\\/g, "/")}`, ...args]
-    : ["-c", `safe.directory=${projectPath}`, "-C", projectPath, ...args];
+    : linuxPathInWindows
+      ? ["--", "git", "-C", projectPath, ...args]
+      : ["-c", `safe.directory=${projectPath}`, "-C", projectPath, ...args];
   return execFileAsync(executable, commandArgs, {
     windowsHide: true,
     timeout: 60_000,
@@ -22,14 +25,18 @@ async function getProjectPath() {
   const configuredPath = process.env.GIT_PROJECT_PATH?.trim();
   if (!configuredPath) throw new Error("Configure GIT_PROJECT_PATH no arquivo .env e reinicie a aplicação.");
   const wslUncPath = configuredPath.match(/^\\\\wsl(?:\.localhost|\$)\\[^\\]+\\(.+)$/i);
-  const projectPath = process.platform !== "win32" && wslUncPath
-    ? `/${wslUncPath[1].replace(/\\/g, "/")}`
-    : path.resolve(configuredPath);
+  const linuxPathInWindows = process.platform === "win32" && /^\/(?!\/)/.test(configuredPath);
+  const projectPath = linuxPathInWindows
+    ? configuredPath.replace(/\/$/, "")
+    : process.platform !== "win32" && wslUncPath
+      ? `/${wslUncPath[1].replace(/\\/g, "/")}`
+      : path.resolve(configuredPath);
   try {
-    if (!(await stat(projectPath)).isDirectory()) throw new Error();
+    if (!linuxPathInWindows && !(await stat(projectPath)).isDirectory()) throw new Error();
     await git(projectPath, ["rev-parse", "--is-inside-work-tree"]);
-  } catch {
-    throw new Error(`GIT_PROJECT_PATH não aponta para um repositório Git válido: ${projectPath}`);
+  } catch (error: any) {
+    const detail = String(error?.stderr || error?.message || "").trim();
+    throw new Error(`GIT_PROJECT_PATH não aponta para um repositório Git válido ou acessível: ${projectPath}${detail ? ` (${detail})` : ""}`);
   }
   return projectPath;
 }
@@ -66,7 +73,7 @@ export async function getActiveProjectBranch() {
 }
 
 export async function createProjectHotfixBranch(branchName: string) {
-  if (!/^hotfix\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(branchName) || branchName.length > 240) {
+  if (!/^hotfix\/[A-Z][A-Z0-9]*-\d+-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(branchName) || branchName.length > 240) {
     throw new Error("O nome proposto para a branch hotfix é inválido.");
   }
   const projectPath = await getProjectPath();

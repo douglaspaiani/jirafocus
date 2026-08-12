@@ -664,21 +664,16 @@ export async function saveOriginalEstimate(issueKey: string, originalEstimate: s
   return { demo: false, originalEstimate: cleanEstimate, originalEstimateSeconds };
 }
 
-export async function finishWithTimeTracking(issueKey: string, originalEstimate: string, desiredTimeSpent: string, bugClassificationId: string | null) {
+export async function finishWithTimeTracking(issueKey: string, originalEstimate: string, developmentTimeSpent: string, bugClassificationId: string | null) {
   if (!configured()) return { demo: true };
   const base = process.env.JIRA_BASE_URL!.replace(/\/$/, "");
   const classificationFieldId = process.env.JIRA_BUG_CLASSIFICATION_FIELD_ID || "customfield_10419";
   const issueResponse = await fetchJiraForFinish(`${base}/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=timetracking,${classificationFieldId}`, { headers: authHeaders(), cache: "no-store" });
   if (!issueResponse.ok) throw new Error("Não foi possível consultar o controle de tempo da task.");
   const issue = await issueResponse.json();
-  const currentSpentSeconds = Number(issue.fields?.timetracking?.timeSpentSeconds ?? 0);
-  const desiredSpentSeconds = parseJiraDuration(desiredTimeSpent);
-  if (desiredSpentSeconds < currentSpentSeconds) {
-    throw new Error(`O tempo usado não pode ser menor que o já registrado (${issue.fields?.timetracking?.timeSpent || "0m"}).`);
-  }
+  const timeToAdd = parseJiraDuration(developmentTimeSpent);
   const cleanEstimate = originalEstimate.trim();
   if (cleanEstimate) parseJiraDuration(cleanEstimate);
-  const timeToAdd = desiredSpentSeconds - currentSpentSeconds;
   const existingClassification = issue.fields?.[classificationFieldId];
   let selectedClassification: { id: string; value: string } | undefined;
   if (!existingClassification && bugClassificationId) {

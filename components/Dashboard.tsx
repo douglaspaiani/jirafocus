@@ -515,9 +515,7 @@ export default function Dashboard() {
   const [loadingTaskBranches, setLoadingTaskBranches] = useState(false);
   const [activatingBranch, setActivatingBranch] = useState<string | null>(null);
   const [branchResult, setBranchResult] = useState("");
-  const [proposedBranch, setProposedBranch] = useState<{ task: JiraTask; name: string } | null>(null);
   const [generatingBranchName, setGeneratingBranchName] = useState(false);
-  const [creatingBranch, setCreatingBranch] = useState(false);
   const [attachmentPreview, setAttachmentPreview] = useState<JiraAttachment | null>(null);
   const [attachmentText, setAttachmentText] = useState("");
   const [attachmentError, setAttachmentError] = useState("");
@@ -553,6 +551,15 @@ export default function Dashboard() {
       notifySuccess(`O título de ${task.key} foi copiado para a área de transferência.`, "Título copiado");
     } catch {
       setError("Não foi possível copiar o título da task.");
+    }
+  }
+
+  async function copyTaskDescription(task: JiraTask) {
+    try {
+      await navigator.clipboard.writeText(task.description ?? "");
+      notifySuccess(`A descrição completa de ${task.key} foi copiada para a área de transferência.`, "Descrição copiada");
+    } catch {
+      setError("Não foi possível copiar a descrição da task.");
     }
   }
 
@@ -723,40 +730,29 @@ export default function Dashboard() {
     setGeneratingBranchName(true);
     setError("");
     try {
-      const response = await fetch(`/api/tasks/${encodeURIComponent(task.key)}/branch-name`, { method: "POST" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
-      setProposedBranch({ task, name: result.branch });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Não foi possível gerar o nome da branch.");
-    } finally {
-      setGeneratingBranchName(false);
-    }
-  }
-
-  async function confirmCreateTaskBranch() {
-    if (!proposedBranch) return;
-    setCreatingBranch(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/tasks/${encodeURIComponent(proposedBranch.task.key)}/create-branch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ branch: proposedBranch.name })
+      const createResponse = await fetch(`/api/tasks/${encodeURIComponent(task.key)}/create-branch`, {
+        method: "POST"
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
-      const message = `Master atualizada e branch ${result.branch} criada e ativada.`;
-      setTaskBranches([{ name: result.branch }]);
-      setBranchesByTaskKey((current) => ({ ...current, [proposedBranch.task.key]: [{ name: result.branch }] }));
-      setActiveProjectBranch(result.branch);
+      const responseText = await createResponse.text();
+      let createResult: { branch?: string; error?: string };
+      try {
+        createResult = JSON.parse(responseText);
+      } catch {
+        const plainText = responseText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+        throw new Error(plainText || `O servidor retornou uma resposta inválida (HTTP ${createResponse.status}). Reinicie a aplicação e tente novamente.`);
+      }
+      if (!createResponse.ok) throw new Error(createResult.error);
+      if (!createResult.branch) throw new Error("O servidor não informou a branch criada.");
+      const message = `Master atualizada e branch ${createResult.branch} criada e ativada.`;
+      setTaskBranches([{ name: createResult.branch }]);
+      setBranchesByTaskKey((current) => ({ ...current, [task.key]: [{ name: createResult.branch }] }));
+      setActiveProjectBranch(createResult.branch);
       setBranchResult(message);
-      setProposedBranch(null);
       notifySuccess(message, "Branch criada");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível criar a branch.");
     } finally {
-      setCreatingBranch(false);
+      setGeneratingBranchName(false);
     }
   }
 
@@ -1574,7 +1570,8 @@ export default function Dashboard() {
                 (total, interval) => total + workSecondsBetween(interval.start, interval.end ?? now, workSchedule),
                 0
               ) ?? taskElapsed;
-              const linkedBranch = branchesByTaskKey[progressTask.key]?.[0];
+              const linkedBranches = branchesByTaskKey[progressTask.key];
+              const linkedBranch = linkedBranches?.[0];
               const branchIsActive = Boolean(linkedBranch && activeProjectBranch === linkedBranch.name);
               return <section className="focus-card" key={progressTask.id}>
                 <div className="focus-glow" />
@@ -1594,7 +1591,6 @@ export default function Dashboard() {
                       </button>
                     </h2>
                     <small className="started-at" style={{ display: "block", marginTop: 12, color: "#a9c5ba" }}>Em andamento desde {formatCommentDate(new Date(progressTask.startedAt).toISOString())}</small>
-                    {!progressTask.originalEstimate && <button type="button" className="missing-estimate-button" onClick={() => { setEstimateTask(progressTask); setEstimateDraft(""); }}><Clock3 size={13} /> Informar tempo estimado</button>}
                     <div style={{ marginTop: 12 }}><RejectionMetrics task={progressTask} inverted /></div>
                   </div>
                   <div className="timer-box">
@@ -1623,7 +1619,7 @@ export default function Dashboard() {
                         <div style={{ fontFamily: "var(--font-display)", fontSize: 19, fontWeight: 700, letterSpacing: 1, marginTop: 3, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                           {progressTask.originalEstimateSeconds != null
                             ? formatDuration(progressTask.originalEstimateSeconds)
-                            : progressTask.originalEstimate ?? "NÃO INFORMADO"}
+                            : progressTask.originalEstimate ?? <button type="button" className="missing-estimate-button" onClick={() => { setEstimateTask(progressTask); setEstimateDraft(""); }}><Clock3 size={13} /> Informar tempo estimado</button>}
                         </div>
                       </div>
                     </div>
@@ -1645,10 +1641,19 @@ export default function Dashboard() {
                     {activatingBranch === linkedBranch.name ? <RefreshCw className="spin" size={15} /> : branchIsActive ? <Check size={15} /> : <GitBranch size={15} />}
                     {activatingBranch === linkedBranch.name ? "Ativando..." : branchIsActive ? "Branch ativada" : "Ativar Branch"}
                   </button>}
+                  {linkedBranches && linkedBranches.length === 0 && <button
+                    type="button"
+                    onClick={() => prepareTaskBranch(progressTask)}
+                    disabled={generatingBranchName}
+                    style={{ background: "rgba(255,255,255,.1)", color: "#fff", cursor: generatingBranchName ? "wait" : "pointer" }}
+                  >
+                    {generatingBranchName ? <RefreshCw className="spin" size={15} /> : <Plus size={15} />}
+                    {generatingBranchName ? "Criando..." : "Criar Branch"}
+                  </button>}
                   <a href={`${jiraBaseUrl}/browse/${encodeURIComponent(progressTask.key)}`} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${progressTask.key} no Jira em nova aba`} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", borderRadius: 9, background: "rgba(255,255,255,.1)", color: "#fff", fontSize: 12, fontWeight: 700, textDecoration: "none" }}><ExternalLink size={15} /> Abrir no Jira</a>
                   <button type="button" onClick={() => {
                     setFinishEstimate(progressTask.originalEstimate ?? "");
-                    setFinishTimeSpent(formatJiraDuration(Math.max(progressTask.timeSpentSeconds ?? 0, totalTaskElapsed)));
+                    setFinishTimeSpent(formatJiraDuration(taskElapsed));
                     if (!progressTask.bugClassification) loadBugClassifications(progressTask);
                     setFinishConfirmation(progressTask);
                   }} disabled={finishing === progressTask.id} style={{ marginLeft: "auto", background: "#fff", color: "#145c43", cursor: finishing === progressTask.id ? "wait" : "pointer" }}>
@@ -1787,6 +1792,14 @@ export default function Dashboard() {
           </div>
           <p style={{ margin: "20px 0 8px", color: "var(--ink)", fontSize: 13, fontWeight: 700, lineHeight: 1.45 }}>{finishConfirmation.title}</p>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 10, lineHeight: 1.6 }}>Revise os tempos antes de mover <b style={{ color: "var(--green)" }}>{finishConfirmation.key}</b> para <b style={{ color: "var(--ink)" }}>Revisão PR</b>.</p>
+          <button
+            type="button"
+            onClick={() => openImplementationModal(finishConfirmation)}
+            disabled={Boolean(finishing)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 10, padding: "5px 8px", border: "1px solid var(--line)", borderRadius: 7, background: "transparent", color: "var(--muted)", fontSize: 9, fontWeight: 700, cursor: finishing ? "default" : "pointer", opacity: finishing ? .6 : 1 }}
+          >
+            <Code2 size={12} /> Descrição da Implementação
+          </button>
           {!finishConfirmation.bugClassification && <div style={{ marginTop: 16, padding: 13, border: "1px solid var(--line)", borderRadius: 11, background: "var(--surface-soft)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 9 }}>
               <CircleDot size={14} style={{ color: "var(--muted)" }} />
@@ -1825,10 +1838,10 @@ export default function Dashboard() {
                 disabled={Boolean(finishing)}
                 style={{ width: "100%", padding: "9px 10px", border: "1px solid var(--line)", borderRadius: 8, outline: 0, background: "var(--surface)", color: "var(--ink)", fontSize: 13, fontWeight: 800 }}
               />
-              <small style={{ color: "var(--muted)", fontSize: 8 }}>Total desejado; a diferença vira worklog</small>
+              <small style={{ color: "var(--muted)", fontSize: 8 }}>Tempo deste último desenvolvimento</small>
             </label>
           </div>
-          <p style={{ display: "flex", alignItems: "center", gap: 6, margin: "10px 0 0", color: "var(--muted)", fontSize: 8 }}><AlertTriangle size={11} /> Formatos aceitos: 2h, 1h 30m ou 1d. O tempo usado não pode ser menor que o já registrado.</p>
+          <p style={{ display: "flex", alignItems: "center", gap: 6, margin: "10px 0 0", color: "var(--muted)", fontSize: 8 }}><AlertTriangle size={11} /> Formatos aceitos: 2h, 1h 30m ou 1d. Esse tempo será adicionado ao worklog da task.</p>
           <div className="modal-actions finish-modal-actions">
             <button className="finish-cancel-button" type="button" onClick={() => setFinishConfirmation(null)} disabled={Boolean(finishing)}>Cancelar</button>
             <button className="finish-confirm-button" type="button" onClick={() => finishTask(finishConfirmation)} disabled={Boolean(finishing) || !finishTimeSpent.trim()}>
@@ -1914,7 +1927,7 @@ export default function Dashboard() {
                   style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 11px", border: 0, borderRadius: 8, background: "var(--green)", color: "#fff", fontSize: 10, fontWeight: 700, cursor: generatingBranchName ? "wait" : "pointer", opacity: generatingBranchName ? .7 : 1 }}
                 >
                   {generatingBranchName ? <RefreshCw className="spin" size={14} /> : <Plus size={14} />}
-                  {generatingBranchName ? "Gerando nome..." : "Criar Branch"}
+                  {generatingBranchName ? "Criando..." : "Criar Branch"}
                 </button>}
               </div>
               {branchResult && <p role="status" style={{ margin: "9px 0 0", color: "var(--muted)", fontSize: 9, lineHeight: 1.5 }}>{branchResult}</p>}
@@ -1930,6 +1943,9 @@ export default function Dashboard() {
           {taskModal.kind === "description" && <>
             <div style={{ margin: "20px 0" }}><FormattedDescription text={taskModal.task.description} /></div>
             <div className="modal-actions" style={{ justifyContent: "flex-end", paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+              <button type="button" onClick={() => copyTaskDescription(taskModal.task)} style={{ marginRight: "auto", background: "var(--surface-soft)", color: "var(--ink)" }}>
+                <Copy size={16} /> Copiar descrição
+              </button>
               <button onClick={() => generatePrompt(taskModal.task)} disabled={generatingPrompt}>
                 {generatingPrompt ? <RefreshCw className="spin" size={17} /> : <Sparkles size={17} />}
                 {generatingPrompt ? "Gerando prompt..." : "Gerar prompt para o Codex"}
@@ -2127,29 +2143,6 @@ export default function Dashboard() {
         </section>
       </div>}
 
-      {proposedBranch && <div className="modal-backdrop" onMouseDown={() => !creatingBranch && setProposedBranch(null)} style={{ zIndex: 70 }}>
-        <section className="modal finish-confirm-modal" onMouseDown={(event) => event.stopPropagation()}>
-          <div className="modal-head">
-            <div className="modal-icon"><GitBranch size={20} /></div>
-            <div><p className="eyebrow">CONFIRMAR OPERAÇÃO GIT</p><h2>Criar branch da task</h2></div>
-            <button onClick={() => setProposedBranch(null)} disabled={creatingBranch} aria-label="Fechar">×</button>
-          </div>
-          <p style={{ margin: "18px 0 8px", color: "var(--muted)", fontSize: 11, lineHeight: 1.6 }}>
-            A aplicação mudará para <b>master</b>, executará <b>pull --ff-only</b> e criará a branch abaixo. O repositório precisa estar sem alterações locais.
-          </p>
-          <div style={{ padding: 12, border: "1px solid var(--line)", borderRadius: 9, background: "var(--surface-soft)", color: "var(--ink)", font: "10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace", overflowWrap: "anywhere" }}>
-            {proposedBranch.name}
-          </div>
-          <div className="modal-actions" style={{ marginTop: 18 }}>
-            <button type="button" onClick={() => setProposedBranch(null)} disabled={creatingBranch} style={{ background: "var(--surface-soft)", color: "var(--muted)" }}>Cancelar</button>
-            <button type="button" onClick={confirmCreateTaskBranch} disabled={creatingBranch}>
-              {creatingBranch ? <RefreshCw className="spin" size={16} /> : <GitBranch size={16} />}
-              {creatingBranch ? "Atualizando master e criando..." : "Confirmar e criar"}
-            </button>
-          </div>
-        </section>
-      </div>}
-
       {attachmentPreview && <div className="modal-backdrop" onMouseDown={() => setAttachmentPreview(null)} style={{ zIndex: 60 }}>
         <section className="modal" onMouseDown={(event) => event.stopPropagation()} style={{ width: "min(940px, 100%)" }}>
           <div className="modal-head">
@@ -2229,9 +2222,9 @@ export default function Dashboard() {
           <button type="button" onClick={() => changeWater(-500)} disabled={waterMl === 0} aria-label="Remover 500 ml de água" title="Remover 500 ml">
             <Minus size={15} />
           </button>
-          <button type="button" onClick={() => changeWater(500)} aria-label="Adicionar 500 ml de água" title="Adicionar 500 ml">
-            <Plus size={15} />
-          </button>
+          <button type="button" className="water-preset" onClick={() => changeWater(500)} aria-label="Adicionar 500 ml de água">+500 ml</button>
+          <button type="button" className="water-preset" onClick={() => changeWater(750)} aria-label="Adicionar 750 ml de água">+750 ml</button>
+          <button type="button" className="water-preset" onClick={() => changeWater(1000)} aria-label="Adicionar 1 litro de água">+1 L</button>
         </div>
         <div className="water-total" tabIndex={0}>
           <span><Droplets size={19} /></span>

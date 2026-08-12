@@ -1,8 +1,22 @@
 import { getTaskByKey, getTaskBranches } from "@/lib/jira";
-import { generateTaskBranchName } from "@/lib/openrouter";
 
 function normalize(value: string | undefined) {
   return value?.normalize("NFKC").trim().toLocaleLowerCase("pt-BR") ?? "";
+}
+
+function createHotfixBranchName(key: string, title: string) {
+  const taskKey = key.trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9]*-\d+$/.test(taskKey)) throw new Error("A chave da task não é válida para uma branch.");
+  const slug = title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!slug) throw new Error("O título da task não possui caracteres válidos para uma branch.");
+  const branch = `hotfix/${taskKey}-${slug}`;
+  if (branch.length > 240) throw new Error("O título completo da task ultrapassa o limite de 240 caracteres da branch.");
+  return branch;
 }
 
 export async function POST(_request: Request, context: { params: Promise<{ key: string }> }) {
@@ -19,7 +33,7 @@ export async function POST(_request: Request, context: { params: Promise<{ key: 
     if ((await getTaskBranches(key)).length > 0) {
       return Response.json({ error: "Esta task já possui uma branch vinculada no Jira." }, { status: 409 });
     }
-    return Response.json({ branch: await generateTaskBranchName(task.title) });
+    return Response.json({ branch: createHotfixBranchName(task.key, task.title) });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Erro ao gerar nome da branch." }, { status: 502 });
   }

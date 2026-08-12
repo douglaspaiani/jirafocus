@@ -45,7 +45,7 @@ button,a { color:inherit; }
 .focus-actions button { display:flex; align-items:center; gap:8px; padding:10px 14px; border:0; border-radius:9px; font-size:12px; font-weight:700; cursor:pointer; }
 .prompt-button { background:var(--lime); color:#243b24; }
 .stop-button { background:rgba(255,255,255,.1); color:#fff; }
-.missing-estimate-button { display:inline-flex; align-items:center; gap:6px; margin-top:12px; padding:7px 10px; border:1px solid rgba(255,255,255,.24); border-radius:8px; background:rgba(255,255,255,.1); color:var(--lime); font-size:9px; font-weight:800; cursor:pointer; }
+.missing-estimate-button { display:inline-flex; align-items:center; gap:6px; margin-top:3px; padding:7px 10px; border:1px solid rgba(255,255,255,.24); border-radius:8px; background:rgba(255,255,255,.1); color:var(--lime); font-family:var(--font-body); font-size:9px; font-weight:800; letter-spacing:0; cursor:pointer; }
 .missing-estimate-button:hover { background:rgba(255,255,255,.17); }
 .no-focus { display:flex; align-items:center; gap:14px; margin-bottom:32px; padding:18px 22px; border:1px solid var(--line); border-radius:16px; background:var(--surface); color:var(--muted); }
 .no-focus b { color:var(--ink); font-size:13px; }
@@ -387,6 +387,8 @@ button,a { color:inherit; }
   cursor: pointer;
   transition: transform .15s ease, background .15s ease;
 }
+
+.water-actions .water-preset { width:auto; min-width:52px; padding:0 9px; font-size:9px; font-weight:800; white-space:nowrap; }
 
 .water-actions button:hover { transform: translateY(-2px); background: var(--surface-soft); }
 .water-actions button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
