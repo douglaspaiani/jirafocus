@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import CustomSelect from "@/components/CustomSelect";
 import ErrorToastViewport, { SuccessToastViewport } from "@/components/ErrorToast";
-import { AlarmClock, AlertTriangle, BarChart3, Bold, CalendarDays, Check, ChevronLeft, ChevronRight, CircleDot, Clipboard, Clock3, Code2, Coffee, Copy, Droplets, ExternalLink, FileText, FlaskConical, GitBranch, GitPullRequest, Italic, LayoutDashboard, Link2, List, ListOrdered, Lock, MessageSquare, Minus, Moon, NotebookPen, Paperclip, Pilcrow, Play, Plus, RefreshCw, Reply, Save, Search, Send, Sparkles, Square, Sun, ThumbsUp, TimerReset, Volume2, VolumeX, X } from "lucide-react";
+import { AlarmClock, AlertTriangle, BarChart3, Bold, BriefcaseBusiness, CalendarDays, Check, ChevronLeft, ChevronRight, CircleDot, Clipboard, Clock3, Code2, Coffee, Copy, Droplets, ExternalLink, FileText, FlaskConical, GitBranch, GitPullRequest, Italic, LayoutDashboard, Link2, List, ListOrdered, Lock, MessageSquare, Minus, Moon, NotebookPen, Paperclip, Pilcrow, Play, Plus, RefreshCw, Reply, Save, Search, Send, Sparkles, Square, Sun, ThumbsUp, TimerReset, Volume2, VolumeX, X } from "lucide-react";
 import type { ActiveTimer, InProgressTask, JiraAdfDocument, JiraAttachment, JiraComment, JiraTask, JiraWorkActivity, TaskStatusOverview, TimeEntry } from "@/lib/types";
 import { DEFAULT_WORK_SCHEDULE, formatDuration, formatWorkSchedule, isWorkTime, localDateKey, previousWorkday, type WorkWindow, workSecondsBetween } from "@/lib/workTime";
 
@@ -1545,6 +1545,7 @@ export default function Dashboard() {
         <nav className="main-nav" aria-label="Navegação principal">
           <Link href="/" className="active"><LayoutDashboard size={14} /><span>Dashboard</span></Link>
           <Link href="/metrics"><BarChart3 size={14} /><span>Métricas</span></Link>
+          <Link href="/work"><BriefcaseBusiness size={14} /><span>Trabalho</span></Link>
         </nav>
         <form className="topbar-search" onSubmit={searchTaskFromTopbar} role="search">
           <Search size={14} />

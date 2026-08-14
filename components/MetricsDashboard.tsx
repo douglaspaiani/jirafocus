@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BarChart3, CalendarDays, CheckCircle2, FlaskConical, GitPullRequest, LayoutDashboard, Moon, RefreshCw, Sun, TimerReset, Trophy, User, Users } from "lucide-react";
+import { BarChart3, BriefcaseBusiness, CalendarDays, CheckCircle2, FlaskConical, GitPullRequest, LayoutDashboard, Moon, RefreshCw, Sun, TimerReset, Trophy, User, Users } from "lucide-react";
 import type { MetricsResult } from "@/lib/metrics";
 import CustomSelect from "@/components/CustomSelect";
 import ErrorToastViewport from "@/components/ErrorToast";
@@ -146,6 +146,7 @@ export default function MetricsDashboard() {
         <nav className="main-nav" aria-label="Navegação principal">
           <Link href="/"><LayoutDashboard size={14} /><span>Dashboard</span></Link>
           <Link href="/metrics" className="active"><BarChart3 size={14} /><span>Métricas</span></Link>
+          <Link href="/work"><BriefcaseBusiness size={14} /><span>Trabalho</span></Link>
         </nav>
         <div className="top-actions">
           <button className="theme-toggle" onClick={toggleTheme} aria-label={darkTheme ? "Ativar tema claro" : "Ativar tema escuro"}>{darkTheme ? <Sun size={18} /> : <Moon size={18} />}</button>
